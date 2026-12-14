@@ -2,7 +2,6 @@
   import { page } from "$app/state";
   import { t } from "$lib/i18n";
   import NavIcon from "$components/shell/NavIcon.svelte";
-  import { getUpdateInfo } from "$lib/stores/update-store.svelte";
   import type { NavItem } from "$lib/nav-config";
 
   interface Props {
@@ -20,8 +19,6 @@
     badgeLabel = "",
     badgeCount = 0,
   }: Props = $props();
-
-  let updateInfo = $derived(getUpdateInfo());
 
   const PLUGINS_KEY = "omniget.sidebar.plugins_expanded";
   let pluginsExpanded = $state(
@@ -59,8 +56,6 @@
     <span class="mac-nav-label">{title}</span>
     {#if item.badge === "downloads" && badgeCount > 0}
       <span class="mac-nav-badge live">{badgeLabel}</span>
-    {:else if item.href === "/settings" && updateInfo.available}
-      <span class="mac-nav-badge live update-badge">UPDATE</span>
     {/if}
   </a>
 {/snippet}
