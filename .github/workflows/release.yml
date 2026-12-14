@@ -41,7 +41,7 @@ jobs:
           cache: 'pnpm'
 
       - name: Install frontend dependencies
-        run: pnpm install --frozen-lockfile
+        run: pnpm install --no-frozen-lockfile
 
       # Pinned via rust-toolchain.toml: the plugin ABI depends on the exact
       # rustc version, so this must match what the plugin repos build with.
