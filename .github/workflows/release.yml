@@ -82,8 +82,8 @@ jobs:
           NO_STRIP: ${{ contains(matrix.platform, 'ubuntu') && '1' || '' }}
           NODE_OPTIONS: --max-old-space-size=6144
         with:
-          tagName: v__VERSION__
-          releaseName: 'OmniGet v__VERSION__'
+          tagName: ${{ github.ref_name }}
+          releaseName: 'OmniGet __VERSION__ (no-updater build)'
           releaseBody: |
             ## Downloads
 
