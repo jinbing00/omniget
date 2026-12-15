@@ -1,0 +1,40 @@
+name: Trigger no-updater release retry
+
+on:
+  push:
+    branches:
+      - build-0.16.6-no-updater
+    paths:
+      - '.trigger-release2'
+
+permissions:
+  contents: write
+  actions: write
+
+jobs:
+  tag-and-dispatch:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout build branch
+        uses: actions/checkout@v4
+        with:
+          ref: build-0.16.6-no-updater
+          fetch-depth: 0
+
+      - name: Configure git
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+
+      - name: Create release tag
+        run: |
+          git tag -f v1.0.1-noupdate3
+          git push -f origin v1.0.1-noupdate3
+
+      - name: Dispatch release workflow on tag
+        run: |
+          curl -sS -X POST \
+            -H "Accept: application/vnd.github+json" \
+            -H "Authorization: Bearer ${{ secrets.GITHUB_TOKEN }}" \
+            https://api.github.com/repos/${{ github.repository }}/actions/workflows/release.yml/dispatches \
+            -d '{"ref":"v1.0.1-noupdate3"}'
