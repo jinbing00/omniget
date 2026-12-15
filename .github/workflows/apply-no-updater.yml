@@ -1,0 +1,48 @@
+name: Apply no-updater sync
+
+on:
+  push:
+    branches:
+      - sync-1.0.1-no-updater
+    paths:
+      - '.github/workflows/apply-no-updater.yml'
+
+permissions:
+  contents: write
+
+jobs:
+  apply-and-release:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout sync branch
+        uses: actions/checkout@v4
+        with:
+          ref: sync-1.0.1-no-updater
+          fetch-depth: 0
+
+      - name: Configure git
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+
+      - name: Apply no-updater transformation
+        run: python3 scripts/apply_no_updater.py
+
+      - name: Commit transformed files
+        run: |
+          git add -A
+          if git diff --cached --quiet; then
+            echo "No changes to commit"
+          else
+            git commit -m "chore: reapply no-updater changes on 1.0.1"
+          fi
+          git push origin HEAD:sync-1.0.1-no-updater
+
+      - name: Merge into build branch and tag
+        run: |
+          git fetch origin build-0.16.6-no-updater
+          git checkout -B build-0.16.6-no-updater origin/build-0.16.6-no-updater
+          git merge --no-ff origin/sync-1.0.1-no-updater -m "merge: sync upstream 1.0.1 into no-updater build"
+          git push origin HEAD:build-0.16.6-no-updater
+          git tag -f v1.0.1-noupdate1
+          git push -f origin v1.0.1-noupdate1
