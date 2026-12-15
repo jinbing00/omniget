@@ -1,3 +1,4 @@
+# rerun after script added
 name: Apply no-updater sync
 
 on:
