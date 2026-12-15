@@ -1,4 +1,3 @@
-# rerun after script added
 name: Apply no-updater sync
 
 on:
@@ -27,7 +26,13 @@ jobs:
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
 
       - name: Apply no-updater transformation
-        run: python3 scripts/apply_no_updater.py
+        run: |
+          if [ -f .no-updater-applied ]; then
+            echo "No-updater transformation already applied"
+          else
+            python3 scripts/apply_no_updater.py
+            touch .no-updater-applied
+          fi
 
       - name: Commit transformed files
         run: |
@@ -39,11 +44,10 @@ jobs:
           fi
           git push origin HEAD:sync-1.0.1-no-updater
 
-      - name: Merge into build branch and tag
+      - name: Force sync build branch and tag
         run: |
           git fetch origin build-0.16.6-no-updater
-          git checkout -B build-0.16.6-no-updater origin/build-0.16.6-no-updater
-          git merge --no-ff origin/sync-1.0.1-no-updater -m "merge: sync upstream 1.0.1 into no-updater build"
-          git push origin HEAD:build-0.16.6-no-updater
+          git checkout -B build-0.16.6-no-updater origin/sync-1.0.1-no-updater
+          git push -f origin HEAD:build-0.16.6-no-updater
           git tag -f v1.0.1-noupdate1
           git push -f origin v1.0.1-noupdate1
