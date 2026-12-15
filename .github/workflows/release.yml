@@ -83,8 +83,13 @@ jobs:
           NODE_OPTIONS: --max-old-space-size=6144
         with:
           tagName: ${{ github.ref_name }}
-          releaseName: 'OmniGet __VERSION__ (no-updater build)'
+          releaseName: 'OmniGet 0.16.6 - no-updater build'
           releaseBody: |
+            ## No-updater build (v0.16.6 baseline)
+
+            App self-update (check / prompt / download / install) removed. App ID `com.openselena.omniget` kept, so your existing config carries over.
+            Chrome extension version normalized to `0.16.6` (Chrome requires 1-4 numeric dot-separated segments).
+
             ## Downloads
 
             **Windows**: `.exe` installer or portable.
@@ -286,6 +291,7 @@ jobs:
         run: |
           TAG="${GITHUB_REF#refs/tags/}"
           VERSION="${TAG#v}"
+          VERSION="$(echo "$VERSION" | sed -E 's/^([0-9]+\.[0-9]+\.[0-9]+).*/\1/')"
           OUTPUT="omniget-chrome-extension-v${VERSION}.zip"
           node browser-extension/chrome/scripts/package.mjs --version "$VERSION" --output "$OUTPUT"
           gh release upload "$TAG" "$OUTPUT" --repo "${{ github.repository }}" --clobber
