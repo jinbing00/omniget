@@ -166,7 +166,7 @@ jobs:
         uses: actions/upload-artifact@v4
         with:
           name: unsigned-windows-portable
-          path: src-tauri/target/release/omniget.exe
+          path: src-tauri/target/release/libreget.exe
           if-no-files-found: warn
 
       - name: Sign Windows portable binary via SignPath
@@ -191,51 +191,13 @@ jobs:
           $TAG = "${{ github.ref_name }}"
           $VERSION = $TAG -replace '^v', ''
           $SIGNED_PORTABLE = Get-ChildItem "src-tauri/target/release/portable-signed" -Filter "*.exe" -Recurse -ErrorAction SilentlyContinue | Select-Object -First 1
-          $SRC = if ($SIGNED_PORTABLE) { $SIGNED_PORTABLE.FullName } else { "src-tauri/target/release/omniget.exe" }
-          $DEST = "omniget_${VERSION}_x64-portable.exe"
+          $SRC = if ($SIGNED_PORTABLE) { $SIGNED_PORTABLE.FullName } else { "src-tauri/target/release/libreget.exe" }
+          $DEST = "LibreGet_${VERSION}_x64-portable.exe"
           if (Test-Path $SRC) {
             Write-Host "Uploading portable binary from $SRC to $DEST..."
             Copy-Item $SRC $DEST
             gh release upload $TAG $DEST --repo ${{ github.repository }} --clobber
           }
-        shell: pwsh
-
-      - name: Package and upload CLI (Unix)
-        if: matrix.platform != 'windows-latest' && matrix.cli_target != ''
-        env:
-          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-        run: |
-          set -euo pipefail
-          TAG="${GITHUB_REF#refs/tags/}"
-          VERSION="${TAG#v}"
-          if [ "${{ matrix.platform }}" = "macos-latest" ]; then
-            cargo build -p omniget-cli --release --target ${{ matrix.cli_target }} --manifest-path src-tauri/Cargo.toml
-            BIN="src-tauri/target/${{ matrix.cli_target }}/release/omniget-cli"
-          else
-            cargo build -p omniget-cli --release --manifest-path src-tauri/Cargo.toml
-            BIN="src-tauri/target/release/omniget-cli"
-          fi
-          test -x "$BIN"
-          "$BIN" --version
-          OUT="omniget-cli-${VERSION}-${{ matrix.cli_target }}.tar.gz"
-          tar -czf "$OUT" -C "$(dirname "$BIN")" omniget-cli
-          gh release upload "$TAG" "$OUT" --repo "${{ github.repository }}" --clobber
-
-      - name: Package and upload CLI (Windows)
-        if: matrix.platform == 'windows-latest' && matrix.cli_target != ''
-        env:
-          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-        run: |
-          $ErrorActionPreference = "Stop"
-          $TAG = "${{ github.ref_name }}"
-          $VERSION = $TAG -replace '^v', ''
-          cargo build -p omniget-cli --release --manifest-path src-tauri/Cargo.toml
-          $BIN = "src-tauri/target/release/omniget-cli.exe"
-          if (-not (Test-Path $BIN)) { throw "Binary not found: $BIN" }
-          & $BIN --version
-          $OUT = "omniget-cli-${VERSION}-${{ matrix.cli_target }}.zip"
-          Compress-Archive -Path $BIN -DestinationPath $OUT -Force
-          gh release upload $TAG $OUT --repo ${{ github.repository }} --clobber
         shell: pwsh
 
   package-chrome-extension:
