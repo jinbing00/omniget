@@ -5,9 +5,6 @@ on:
     tags:
       - 'v*.*.*'
 
-permissions:
-  contents: read
-
 jobs:
   publish-tauri:
     permissions:
@@ -17,26 +14,6 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - platform: 'macos-latest'
-            cli_target: 'aarch64-apple-darwin'
-            args: '--target aarch64-apple-darwin'
-          - platform: 'macos-latest'
-            cli_target: 'x86_64-apple-darwin'
-            args: '--target x86_64-apple-darwin'
-          # Ubuntu 22.04 keeps the x86_64 build on glibc 2.35, which is what
-          # lets the AppImage run on older distros. Its PipeWire headers
-          # (0.3.48) are too old for the screen-capture backend to compile, so
-          # that one feature is left out and the client says so at runtime.
-          # The `--` is required: the Tauri CLI forwards what follows it to
-          # cargo, and rejects the flag otherwise. Only the app's default
-          # feature (`linux-capture`) is dropped; `rnnoise` stays because the
-          # dependency declaration asks for it by name.
-          - platform: 'ubuntu-22.04'
-            cli_target: 'x86_64-unknown-linux-gnu'
-            args: '-- --no-default-features'
-          - platform: 'ubuntu-24.04-arm'
-            cli_target: ''
-            args: ''
           - platform: 'windows-latest'
             cli_target: 'x86_64-pc-windows-msvc'
             args: ''
@@ -46,7 +23,7 @@ jobs:
       SIGNPATH_API_TOKEN: ${{ secrets.SIGNPATH_API_TOKEN }}
 
     steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/checkout@v7
 
       - name: Install dependencies (Ubuntu only)
         if: matrix.platform == 'ubuntu-22.04' || matrix.platform == 'ubuntu-24.04-arm'
@@ -55,27 +32,27 @@ jobs:
           sudo apt-get install -y libwebkit2gtk-4.1-dev libayatana-appindicator3-dev librsvg2-dev libasound2-dev libpipewire-0.3-dev clang libclang-dev patchelf xdg-utils
           sudo apt-get install -y gstreamer1.0-tools gstreamer1.0-plugins-base gstreamer1.0-plugins-good gstreamer1.0-libav
 
-      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
+      - uses: pnpm/action-setup@v6
 
       - name: Setup Node.js
-        uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        uses: actions/setup-node@v7
         with:
           node-version: lts/*
           cache: 'pnpm'
 
       - name: Install frontend dependencies
-        run: pnpm install --frozen-lockfile
+        run: pnpm install --no-frozen-lockfile
 
       # Pinned via rust-toolchain.toml: the plugin ABI depends on the exact
       # rustc version, so this must match what the plugin repos build with.
       - name: Install Rust
-        uses: dtolnay/rust-toolchain@39008827e6b4319a349e9a42dfc90579dd25f1ca # master
+        uses: dtolnay/rust-toolchain@master
         with:
           toolchain: 1.97.0
           targets: ${{ matrix.platform == 'macos-latest' && 'aarch64-apple-darwin,x86_64-apple-darwin' || '' }}
 
       - name: Setup sccache
-        uses: mozilla-actions/sccache-action@fc920bf0ec8de6ee65d409111f7ec508035751ba # v0.0.11
+        uses: mozilla-actions/sccache-action@v0.0.11
 
       - name: Configure sccache
         shell: bash
@@ -84,7 +61,7 @@ jobs:
           echo "RUSTC_WRAPPER=sccache" >> $GITHUB_ENV
 
       - name: Rust cache
-        uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
+        uses: swatinem/rust-cache@v2
         with:
           workspaces: './src-tauri -> target'
 
@@ -95,63 +72,29 @@ jobs:
           cp scripts/linux/linuxdeploy-plugin-gtk.sh ~/.cache/tauri/linuxdeploy-plugin-gtk.sh
           chmod +x ~/.cache/tauri/linuxdeploy-plugin-gtk.sh
 
-      - uses: tauri-apps/tauri-action@1deb371b0cd8bd54025b384f1cd735e725c4060f # v1.0.0
+      - uses: tauri-apps/tauri-action@v1
         id: tauri-build
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-          TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
-          TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY_PASSWORD }}
-          LDAI_UPDATE_INFORMATION: ${{ contains(matrix.platform, 'ubuntu') && 'gh-releases-zsync|OpenSelena|libreget|latest|*AppImage.zsync' || '' }}
           # linuxdeploy bundles an old `strip` that fails on modern .relr.dyn
           # relocations; disable stripping so AppImage bundling succeeds.
           NO_STRIP: ${{ contains(matrix.platform, 'ubuntu') && '1' || '' }}
           NODE_OPTIONS: --max-old-space-size=6144
         with:
-          tagName: v__VERSION__
-          releaseName: 'LibreGet v__VERSION__'
+          tagName: ${{ github.ref_name }}
+          releaseName: 'OmniGet __VERSION__ - no-updater build'
           releaseBody: |
+            ## No-updater build (v1.0.1 baseline)
+
+            App self-update (check / prompt / download / install) removed. Upstream LibreGet data migration is kept: the new app uses `com.openselena.libreget` and migrates settings from the old OmniGet data directory on first run.
+            Chrome extension version is read from `src-tauri/tauri.conf.json` (`1.0.1`), so the manifest stays valid.
+
             ## Downloads
 
             **Windows**: `.exe` installer or portable.
-            **macOS**: `.dmg` (Apple Silicon `aarch64` or Intel `x86_64`).
-            **Linux**: `.AppImage` (universal) or `.deb` (Debian/Ubuntu).
+            **Chrome extension**: `omniget-chrome-extension-v1.0.1.zip`.
 
-            ---
-
-            ### Debian/Ubuntu users: AppImage compatibility
-
-            **Debian 12+ ships without FUSE 2 by default**, which AppImage requires.
-            If `./libreget.AppImage` fails with a libfuse error, run:
-
-            ```bash
-            sudo apt install libfuse2
-            ```
-
-            ...or use `./libreget.AppImage --appimage-extract-and-run`.
-
-            **Easier alternative**: download the `.deb` instead, which works out of the
-            box on Debian 12+ and Ubuntu 22.04+.
-
-            ---
-
-            ### macOS users: "LibreGet is damaged and can't be opened"
-
-            The app is not notarized with Apple yet, so Gatekeeper quarantines it.
-            After moving the app to `/Applications`, run:
-
-            ```bash
-            xattr -cr /Applications/libreget.app
-            ```
-
-            Then open it normally. If it still refuses, allow it under
-            **System Settings → Privacy & Security**.
-
-            ---
-
-            ### Code signing policy
-
-            Free code signing provided by [SignPath.io](https://about.signpath.io), certificate by [SignPath Foundation](https://signpath.org). Code changes and signed releases are reviewed and approved by the OpenSelena maintainers. See our [Privacy Policy](https://github.com/OpenSelena/libreget#privacy-and-what-libreget-refuses-to-do).
-          releaseDraft: true
+          releaseDraft: false
           prerelease: false
           includeUpdaterJson: false
           args: ${{ matrix.args }}
@@ -180,7 +123,7 @@ jobs:
       - name: Upload unsigned Windows NSIS installer
         if: matrix.platform == 'windows-latest' && env.SIGNPATH_API_TOKEN != ''
         id: upload-unsigned-setup
-        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        uses: actions/upload-artifact@v4
         with:
           name: unsigned-windows-setup
           path: src-tauri/target/release/bundle/nsis/*-setup.exe
@@ -189,11 +132,11 @@ jobs:
       - name: Sign Windows NSIS installer via SignPath
         if: matrix.platform == 'windows-latest' && env.SIGNPATH_API_TOKEN != '' && steps.upload-unsigned-setup.outputs.artifact-id != ''
         continue-on-error: true
-        uses: SignPath/github-action-submit-signing-request@a2c5b60d9c75f073142b653c354b632eedce097b # v3.2
+        uses: SignPath/github-action-submit-signing-request@v3
         with:
           api-token: ${{ secrets.SIGNPATH_API_TOKEN }}
-          organization-id: 'a2f98e24-2f0b-4dd6-a11b-64350d467226'
-          project-slug: 'libreget'
+          organization-id: '773e0b25-f263-45c9-8f29-c7a6a1aed6db'
+          project-slug: 'omniget'
           signing-policy-slug: 'release-signing'
           github-artifact-id: ${{ steps.upload-unsigned-setup.outputs.artifact-id }}
           wait-for-completion: true
@@ -204,21 +147,11 @@ jobs:
         if: matrix.platform == 'windows-latest' && env.SIGNPATH_API_TOKEN != ''
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-          TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
-          TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY_PASSWORD }}
         run: |
           $TAG = "${{ github.ref_name }}"
           $SIGNED_SETUP = Get-ChildItem "src-tauri/target/release/bundle/nsis-signed" -Filter "*.exe" -Recurse -ErrorAction SilentlyContinue | Select-Object -First 1
           if ($SIGNED_SETUP) {
             Write-Host "Found SignPath-signed setup installer: $($SIGNED_SETUP.FullName)"
-            if ($env:TAURI_SIGNING_PRIVATE_KEY) {
-              Write-Host "Re-signing updater signature for signed installer..."
-              pnpm tauri signer sign $SIGNED_SETUP.FullName
-              $SIG_FILE = "$($SIGNED_SETUP.FullName).sig"
-              if (Test-Path $SIG_FILE) {
-                gh release upload $TAG $SIG_FILE --repo ${{ github.repository }} --clobber
-              }
-            }
             gh release upload $TAG $SIGNED_SETUP.FullName --repo ${{ github.repository }} --clobber
             Write-Host "Successfully published signed installer to release $TAG"
           } else {
@@ -229,20 +162,20 @@ jobs:
       - name: Upload unsigned Windows portable binary
         if: matrix.platform == 'windows-latest' && env.SIGNPATH_API_TOKEN != ''
         id: upload-unsigned-portable
-        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        uses: actions/upload-artifact@v4
         with:
           name: unsigned-windows-portable
-          path: src-tauri/target/release/libreget.exe
+          path: src-tauri/target/release/omniget.exe
           if-no-files-found: warn
 
       - name: Sign Windows portable binary via SignPath
         if: matrix.platform == 'windows-latest' && env.SIGNPATH_API_TOKEN != '' && steps.upload-unsigned-portable.outputs.artifact-id != ''
         continue-on-error: true
-        uses: SignPath/github-action-submit-signing-request@a2c5b60d9c75f073142b653c354b632eedce097b # v3.2
+        uses: SignPath/github-action-submit-signing-request@v3
         with:
           api-token: ${{ secrets.SIGNPATH_API_TOKEN }}
-          organization-id: 'a2f98e24-2f0b-4dd6-a11b-64350d467226'
-          project-slug: 'libreget'
+          organization-id: '773e0b25-f263-45c9-8f29-c7a6a1aed6db'
+          project-slug: 'omniget'
           signing-policy-slug: 'release-signing'
           github-artifact-id: ${{ steps.upload-unsigned-portable.outputs.artifact-id }}
           wait-for-completion: true
@@ -257,8 +190,8 @@ jobs:
           $TAG = "${{ github.ref_name }}"
           $VERSION = $TAG -replace '^v', ''
           $SIGNED_PORTABLE = Get-ChildItem "src-tauri/target/release/portable-signed" -Filter "*.exe" -Recurse -ErrorAction SilentlyContinue | Select-Object -First 1
-          $SRC = if ($SIGNED_PORTABLE) { $SIGNED_PORTABLE.FullName } else { "src-tauri/target/release/libreget.exe" }
-          $DEST = "libreget_${VERSION}_x64-portable.exe"
+          $SRC = if ($SIGNED_PORTABLE) { $SIGNED_PORTABLE.FullName } else { "src-tauri/target/release/omniget.exe" }
+          $DEST = "omniget_${VERSION}_x64-portable.exe"
           if (Test-Path $SRC) {
             Write-Host "Uploading portable binary from $SRC to $DEST..."
             Copy-Item $SRC $DEST
@@ -275,16 +208,16 @@ jobs:
           TAG="${GITHUB_REF#refs/tags/}"
           VERSION="${TAG#v}"
           if [ "${{ matrix.platform }}" = "macos-latest" ]; then
-            cargo build -p libreget-cli --release --target ${{ matrix.cli_target }} --manifest-path src-tauri/Cargo.toml
-            BIN="src-tauri/target/${{ matrix.cli_target }}/release/libreget-cli"
+            cargo build -p omniget-cli --release --target ${{ matrix.cli_target }} --manifest-path src-tauri/Cargo.toml
+            BIN="src-tauri/target/${{ matrix.cli_target }}/release/omniget-cli"
           else
-            cargo build -p libreget-cli --release --manifest-path src-tauri/Cargo.toml
-            BIN="src-tauri/target/release/libreget-cli"
+            cargo build -p omniget-cli --release --manifest-path src-tauri/Cargo.toml
+            BIN="src-tauri/target/release/omniget-cli"
           fi
           test -x "$BIN"
           "$BIN" --version
-          OUT="libreget-cli-${VERSION}-${{ matrix.cli_target }}.tar.gz"
-          tar -czf "$OUT" -C "$(dirname "$BIN")" libreget-cli
+          OUT="omniget-cli-${VERSION}-${{ matrix.cli_target }}.tar.gz"
+          tar -czf "$OUT" -C "$(dirname "$BIN")" omniget-cli
           gh release upload "$TAG" "$OUT" --repo "${{ github.repository }}" --clobber
 
       - name: Package and upload CLI (Windows)
@@ -295,11 +228,11 @@ jobs:
           $ErrorActionPreference = "Stop"
           $TAG = "${{ github.ref_name }}"
           $VERSION = $TAG -replace '^v', ''
-          cargo build -p libreget-cli --release --manifest-path src-tauri/Cargo.toml
-          $BIN = "src-tauri/target/release/libreget-cli.exe"
+          cargo build -p omniget-cli --release --manifest-path src-tauri/Cargo.toml
+          $BIN = "src-tauri/target/release/omniget-cli.exe"
           if (-not (Test-Path $BIN)) { throw "Binary not found: $BIN" }
           & $BIN --version
-          $OUT = "libreget-cli-${VERSION}-${{ matrix.cli_target }}.zip"
+          $OUT = "omniget-cli-${VERSION}-${{ matrix.cli_target }}.zip"
           Compress-Archive -Path $BIN -DestinationPath $OUT -Force
           gh release upload $TAG $OUT --repo ${{ github.repository }} --clobber
         shell: pwsh
@@ -310,10 +243,10 @@ jobs:
     permissions:
       contents: write
     steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/checkout@v7
 
       - name: Setup Node.js
-        uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        uses: actions/setup-node@v7
         with:
           node-version: lts/*
 
@@ -321,272 +254,9 @@ jobs:
         run: |
           TAG="${GITHUB_REF#refs/tags/}"
           VERSION="${TAG#v}"
-          OUTPUT="libreget-chrome-extension-v${VERSION}.zip"
+          VERSION="$(node -p "require('./src-tauri/tauri.conf.json').version")"
+          OUTPUT="omniget-chrome-extension-v${VERSION}.zip"
           node browser-extension/chrome/scripts/package.mjs --version "$VERSION" --output "$OUTPUT"
           gh release upload "$TAG" "$OUTPUT" --repo "${{ github.repository }}" --clobber
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-
-  upload-updater-json:
-    needs: publish-tauri
-    runs-on: ubuntu-latest
-    permissions:
-      contents: write
-    steps:
-      - name: Generate and upload latest.json
-        env:
-          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-        run: |
-          set -euo pipefail
-
-          TAG="${GITHUB_REF#refs/tags/}"
-          VERSION="${TAG#v}"
-          REPO="${GITHUB_REPOSITORY}"
-          PUB_DATE=$(date -u +"%Y-%m-%dT%H:%M:%SZ")
-
-          JSON=$(jq -n \
-            --arg v "$VERSION" \
-            --arg d "$PUB_DATE" \
-            '{version: $v, notes: "", pub_date: $d, platforms: {}}')
-
-          declare -A PLATFORM_MAP=(
-            ["aarch64.app.tar.gz.sig"]="darwin-aarch64"
-            ["x64.app.tar.gz.sig"]="darwin-x86_64"
-            ["amd64.AppImage.sig"]="linux-x86_64"
-            ["aarch64.AppImage.sig"]="linux-aarch64"
-            ["x64-setup.exe.sig"]="windows-x86_64"
-          )
-
-          ASSETS=""
-          for attempt in $(seq 1 10); do
-            ASSETS=$(gh release view "$TAG" --repo "$REPO" --json assets -q '.assets[].name' || true)
-            MISSING=0
-            for SUFFIX in "${!PLATFORM_MAP[@]}"; do
-              if ! echo "$ASSETS" | grep -q "${SUFFIX}$"; then
-                MISSING=$((MISSING + 1))
-              fi
-            done
-            if [ "$MISSING" -eq 0 ]; then
-              echo "All expected .sig assets are visible (attempt $attempt)."
-              break
-            fi
-            echo "Attempt $attempt: $MISSING .sig asset(s) not yet visible, retrying in 30s..."
-            sleep 30
-          done
-
-          TMPDIR=$(mktemp -d)
-
-          for SUFFIX in "${!PLATFORM_MAP[@]}"; do
-            PLATFORM="${PLATFORM_MAP[$SUFFIX]}"
-            SIG_FILE=$(echo "$ASSETS" | grep "${SUFFIX}$" || true)
-
-            if [ -n "$SIG_FILE" ]; then
-              BUNDLE="${SIG_FILE%.sig}"
-              DOWNLOADED=0
-              for dl_attempt in $(seq 1 10); do
-                if gh release download "$TAG" --repo "$REPO" --pattern "$SIG_FILE" --dir "$TMPDIR" --clobber; then
-                  DOWNLOADED=1
-                  break
-                fi
-                echo "Download attempt $dl_attempt for $SIG_FILE failed, retrying in 30s..."
-                sleep 30
-              done
-              if [ "$DOWNLOADED" -ne 1 ]; then
-                echo "Failed to download $SIG_FILE after 10 attempts" >&2
-                exit 1
-              fi
-              SIG_CONTENT=$(cat "$TMPDIR/$SIG_FILE")
-              URL="https://github.com/${REPO}/releases/download/${TAG}/${BUNDLE}"
-
-              JSON=$(echo "$JSON" | jq \
-                --arg p "$PLATFORM" \
-                --arg sig "$SIG_CONTENT" \
-                --arg url "$URL" \
-                '.platforms[$p] = {signature: $sig, url: $url}')
-            fi
-          done
-
-          echo "$JSON" > latest.json
-          echo "Generated latest.json:"
-          cat latest.json
-
-          gh release upload "$TAG" latest.json --repo "$REPO" --clobber
-
-          rm -rf "$TMPDIR"
-
-  publish-android:
-    needs: publish-tauri
-    runs-on: ubuntu-latest
-    timeout-minutes: 60
-    permissions:
-      contents: write
-    steps:
-      - name: Verify Android release signing secrets
-        env:
-          ANDROID_KEYSTORE_BASE64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
-          ANDROID_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
-          ANDROID_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
-        run: |
-          if [ -z "${ANDROID_KEYSTORE_BASE64:-}" ] || [ -z "${ANDROID_KEYSTORE_PASSWORD:-}" ] || [ -z "${ANDROID_KEY_ALIAS:-}" ]; then
-            echo "Missing ANDROID_KEYSTORE_BASE64, ANDROID_KEYSTORE_PASSWORD, or ANDROID_KEY_ALIAS release signing secret." >&2
-            exit 1
-          fi
-
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-
-      - name: Install native engine build tools
-        run: |
-          sudo apt-get update
-          sudo apt-get install -y --no-install-recommends \
-            ninja-build \
-            nasm \
-            meson \
-            pkg-config \
-            zip \
-            unzip \
-            rsync \
-            curl \
-            gnupg \
-            python3-venv \
-            cmake \
-            autoconf \
-            automake \
-            libtool
-
-      - name: Setup JDK 21
-        uses: actions/setup-java@b6effb05e454b25005698d916606bdc6ffcbf961 # v5
-        with:
-          distribution: temurin
-          java-version: '21'
-
-      - name: Setup Android SDK & NDK 28.2.13676358
-        shell: bash
-        run: |
-          ANDROID_HOME="${ANDROID_HOME:-/usr/local/lib/android/sdk}"
-          export ANDROID_HOME
-          export PATH="$ANDROID_HOME/cmdline-tools/latest/bin:$ANDROID_HOME/platform-tools:$PATH"
-          echo "ANDROID_HOME=$ANDROID_HOME" >> "$GITHUB_ENV"
-          echo "$ANDROID_HOME/cmdline-tools/latest/bin" >> "$GITHUB_PATH"
-          echo "$ANDROID_HOME/platform-tools" >> "$GITHUB_PATH"
-          yes | sdkmanager --licenses >/dev/null 2>&1 || true
-          sdkmanager \
-            "platform-tools" \
-            "platforms;android-36" \
-            "platforms;android-37.0" \
-            "build-tools;37.0.0" \
-            "ndk;28.2.13676358"
-          NDK_DIR="$ANDROID_HOME/ndk/28.2.13676358"
-          echo "NDK_HOME=$NDK_DIR" >> "$GITHUB_ENV"
-          echo "ANDROID_NDK_HOME=$NDK_DIR" >> "$GITHUB_ENV"
-          echo "ANDROID_NDK_ROOT=$NDK_DIR" >> "$GITHUB_ENV"
-          echo "ANDROID_NDK=$NDK_DIR" >> "$GITHUB_ENV"
-
-      - name: Install Rust 1.97.0 (Android targets)
-        uses: dtolnay/rust-toolchain@39008827e6b4319a349e9a42dfc90579dd25f1ca # master
-        with:
-          toolchain: 1.97.0
-          targets: aarch64-linux-android,x86_64-linux-android
-
-      - name: Rust cache (android-native)
-        uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
-        with:
-          workspaces: ./android-native
-          key: android-native-build
-
-      - name: Cache cargo-ndk binary
-        id: cargo-ndk-cache
-        uses: actions/cache@caa296126883cff596d87d8935842f9db880ef25 # v5
-        with:
-          path: ~/.cargo/bin/cargo-ndk
-          key: cargo-ndk-${{ runner.os }}-1
-
-      - name: Install cargo-ndk
-        if: steps.cargo-ndk-cache.outputs.cache-hit != 'true'
-        run: cargo install cargo-ndk --locked
-
-      - name: Cache Android native engine artifacts
-        uses: actions/cache@caa296126883cff596d87d8935842f9db880ef25 # v5
-        with:
-          path: |
-            android-native/target/android-engine/dl
-            android-native/target/android-engine/build
-            android-native/target/android-engine/stage
-          key: android-engine-${{ runner.os }}-${{ hashFiles('android-native/scripts/android-engine/**') }}
-
-      - name: Build Android :engine
-        working-directory: android-native
-        run: bash scripts/android-engine/build.sh
-
-      - name: Build Rust UniFFI libraries & Kotlin bindings
-        working-directory: android-native
-        env:
-          RUST_BACKTRACE: "1"
-        run: bash scripts/build-rust-android.sh
-
-      - name: Gradle cache
-        uses: gradle/actions/setup-gradle@0723195856401067f7a2779048b490ace7a47d7c # v5
-        with:
-          cache-read-only: false
-
-      - name: Build, sign & upload Release APKs + android-latest.json
-        working-directory: android-native/android
-        env:
-          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-          ANDROID_KEYSTORE_BASE64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
-          ANDROID_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
-          ANDROID_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
-          ANDROID_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
-        run: |
-          set -euo pipefail
-          TAG="${GITHUB_REF#refs/tags/}"
-          VERSION="${TAG#v}"
-          BASE_VER="${VERSION%%-*}"
-          IFS=. read -r MAJ MIN PAT <<< "$BASE_VER"
-          VERSION_CODE=$((10#$MAJ * 10000 + 10#$MIN * 100 + 10#$PAT))
-          REPO="${GITHUB_REPOSITORY}"
-          PUB_DATE=$(date -u +"%Y-%m-%dT%H:%M:%SZ")
-
-          KEYSTORE_FILE="${RUNNER_TEMP}/release-signing.jks"
-          trap 'rm -f "$KEYSTORE_FILE"' EXIT
-          printf '%s' "$ANDROID_KEYSTORE_BASE64" | base64 -d > "$KEYSTORE_FILE"
-          export ANDROID_KEYSTORE_PATH="$KEYSTORE_FILE"
-          export ANDROID_KEYSTORE_PASSWORD="${ANDROID_KEYSTORE_PASSWORD}"
-          export ANDROID_KEY_ALIAS="${ANDROID_KEY_ALIAS}"
-          export ANDROID_KEY_PASSWORD="${ANDROID_KEY_PASSWORD:-$ANDROID_KEYSTORE_PASSWORD}"
-
-          chmod +x gradlew
-          bash ../../.github/gradle/run-gradle.sh ./gradlew assembleRelease --no-daemon
-
-          BUILD_TOOLS_DIR="$(ls -d "$ANDROID_HOME/build-tools/"* | sort -V | tail -n 1)"
-          OUT_DIR="${RUNNER_TEMP}/android-release"
-          mkdir -p "$OUT_DIR"
-
-          JSON=$(jq -n \
-            --arg v "$VERSION" \
-            --argjson vc "$VERSION_CODE" \
-            --arg d "$PUB_DATE" \
-            '{version: $v, versionCode: $vc, notes: "", pub_date: $d, platforms: {}}')
-
-          for abi in arm64-v8a x86_64; do
-            SRC_APK="$(find app/build/outputs/apk/release -maxdepth 1 -name "*${abi}*.apk" | head -n 1)"
-            if [ -z "$SRC_APK" ] || [ ! -f "$SRC_APK" ]; then
-              echo "Missing release APK for ABI: $abi" >&2
-              exit 1
-            fi
-            "$BUILD_TOOLS_DIR/apksigner" verify --verbose --print-certs "$SRC_APK"
-            ASSET_NAME="LibreGet_${VERSION}_android-${abi}.apk"
-            DEST_APK="${OUT_DIR}/${ASSET_NAME}"
-            cp "$SRC_APK" "$DEST_APK"
-            SHA256="$(sha256sum "$DEST_APK" | awk '{print $1}')"
-            URL="https://github.com/${REPO}/releases/download/${TAG}/${ASSET_NAME}"
-            gh release upload "$TAG" "$DEST_APK" --repo "$REPO" --clobber
-            JSON=$(echo "$JSON" | jq \
-              --arg abi "$abi" \
-              --arg url "$URL" \
-              --arg sha "$SHA256" \
-              '.platforms[$abi] = {url: $url, sha256: $sha}')
-          done
-
-          echo "$JSON" > "${OUT_DIR}/android-latest.json"
-          cat "${OUT_DIR}/android-latest.json"
-          gh release upload "$TAG" "${OUT_DIR}/android-latest.json" --repo "$REPO" --clobber
