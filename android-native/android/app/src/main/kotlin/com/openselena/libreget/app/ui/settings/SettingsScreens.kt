@@ -21,7 +21,6 @@ import com.openselena.libreget.app.core.AppReleaseManager
 import com.openselena.libreget.app.core.LibreGetRuntime
 import com.openselena.libreget.app.core.MediaSaver
 import com.openselena.libreget.app.core.UiPreferences
-import com.openselena.libreget.app.core.UpdateState
 import com.openselena.libreget.app.ui.copy
 import com.openselena.libreget.glass.theme.ThemeMode
 import kotlinx.coroutines.delay
@@ -159,7 +158,6 @@ fun SettingsScreen(
   val context = LocalContext.current
   val live by LibreGetRuntime.settings.collectAsState()
   val accounts by LibreGetRuntime.accounts.collectAsState()
-  val updateState by AppReleaseManager.update.collectAsState()
   val engineStatus by LibreGetRuntime.engineStatus.collectAsState()
   val engineUpdating by LibreGetRuntime.engineUpdating.collectAsState()
   val themeMode by UiPreferences.themeMode.collectAsState()
@@ -357,29 +355,6 @@ fun SettingsScreen(
         GroupedRow(str(R.string.set_engine), value = engineVersionValue, chevron = true, onClick = onEngine)
         GroupedDivider()
         GroupedRow(str(R.string.set_changelog), chevron = true, onClick = onChangelog)
-        GroupedDivider()
-        val updateValue = when (val u = updateState) {
-          is UpdateState.Checking -> str(R.string.update_checking)
-          is UpdateState.UpToDate -> str(R.string.update_up_to_date)
-          is UpdateState.Available -> str(R.string.update_available_badge, u.info.version)
-          is UpdateState.Downloading -> if (u.progress >= 0f) "${(u.progress * 100).toInt()}%" else str(R.string.update_downloading)
-          is UpdateState.Ready -> str(R.string.update_ready_badge, u.info.version)
-          is UpdateState.Failed -> str(R.string.update_failed_short)
-          is UpdateState.Idle -> null
-        }
-        GroupedRow(
-          str(R.string.set_check_updates),
-          value = updateValue,
-          chevron = true,
-          onClick = {
-            if (demo) return@GroupedRow
-            when (val u = updateState) {
-              is UpdateState.Available, is UpdateState.Downloading, is UpdateState.Ready -> AppReleaseManager.showPrompt()
-              is UpdateState.Failed -> if (u.info != null) AppReleaseManager.showPrompt() else AppReleaseManager.checkUpdate(context, manual = true)
-              else -> AppReleaseManager.checkUpdate(context, manual = true)
-            }
-          },
-        )
         GroupedDivider()
         GroupedRow(str(R.string.set_terms), chevron = true, onClick = onTerms)
         GroupedDivider()

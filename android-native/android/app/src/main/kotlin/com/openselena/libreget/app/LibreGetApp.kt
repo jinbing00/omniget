@@ -76,7 +76,6 @@ import com.openselena.libreget.app.ui.settings.EngineScreen
 import com.openselena.libreget.app.ui.settings.ProxyScreen
 import com.openselena.libreget.app.ui.settings.SettingsScreen
 import com.openselena.libreget.app.ui.settings.TermsScreen
-import com.openselena.libreget.app.ui.settings.UpdateSheet
 import com.openselena.libreget.app.ui.share.ShareSheet
 import com.openselena.libreget.app.ui.tools.NamiScreen
 import com.openselena.libreget.app.ui.tools.TelegramScreen
@@ -337,7 +336,6 @@ private fun Shell(s: AppState) {
   }
   if (!s.demo) {
     LaunchedEffect(s.demo) {
-      AppReleaseManager.checkUpdate(context, manual = false)
       AppReleaseManager.checkAnnouncement(context)
     }
     LaunchedEffect(s) { LibreGetRuntime.jobs.collect { s.jobsMap = it } }
@@ -519,23 +517,16 @@ private fun Shell(s: AppState) {
       onPrefetch = { url -> if (!s.demo) LibreGetRuntime.prefetch(url) },
     )
     if (!s.demo) {
-      val updateState by AppReleaseManager.update.collectAsState()
-      val updateVisible by AppReleaseManager.promptVisible.collectAsState()
       val announcement by AppReleaseManager.announcement.collectAsState()
       val ready by LibreGetRuntime.startupSettledFlow.collectAsState()
       val runtimeNotice by LibreGetRuntime.notice.collectAsState()
-      UpdateSheet(
-        visible = updateVisible,
-        state = updateState,
-        onDismiss = { AppReleaseManager.dismissPrompt() },
-      )
       AnnouncementSheet(
-        visible = ready && announcement != null && !updateVisible,
+        visible = ready && announcement != null,
         item = announcement,
         onDismiss = { AppReleaseManager.dismissAnnouncement(context, announcement?.id) },
       )
       GlassAlert(
-        isPresented = runtimeNotice != null && !updateVisible && announcement == null,
+        isPresented = runtimeNotice != null && announcement == null,
         onDismiss = { LibreGetRuntime.clearNotice() },
         title = runtimeNotice?.first.orEmpty(),
         message = runtimeNotice?.second,

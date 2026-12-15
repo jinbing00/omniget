@@ -5,7 +5,6 @@
   import { t, locale, loadTranslations } from "$lib/i18n";
   import { syncTrayLabels } from "$lib/tray-labels";
   import { getSettings, updateSettings, resetSettings } from "$lib/stores/settings-store.svelte";
-  import { getUpdateInfo, getIsUpdating, performUpdate } from "$lib/stores/update-store.svelte";
   import { showToast } from "$lib/stores/toast-store.svelte";
   import { refreshYtdlpStatus } from "$lib/stores/dependency-store.svelte";
   import { isDebugEnabled, setDebugEnabled, setDebugPanelOpen } from "$lib/stores/debug-store.svelte";
@@ -34,10 +33,8 @@
   };
 
   let settings = $derived(getSettings());
-  let updateInfo = $derived(getUpdateInfo());
   let isWindows = typeof navigator !== "undefined" && navigator.userAgent.includes("Windows");
   let resetting = $state(false);
-  let updating = $derived(getIsUpdating());
   let deps = $state<DependencyStatus[]>([]);
   let installingDep = $state<string | null>(null);
 
@@ -84,10 +81,6 @@
       loadDeps();
     }
   });
-
-  async function handleUpdate() {
-    await performUpdate();
-  }
 
   async function changeTheme(value: string) {
     await updateSettings({ appearance: { theme: value } });
@@ -560,25 +553,6 @@
 
 {#if settings}
   <div class="settings settings-mac">
-    {#if updateInfo.available}
-      <div class="update-banner">
-        <span class="update-text">
-          {#if updating}
-            {$t('settings.update_downloading')}
-          {:else}
-            {$t('settings.update_available', { version: updateInfo.version })}
-          {/if}
-        </span>
-        <button class="update-btn" onclick={handleUpdate} disabled={updating}>
-          {#if updating}
-            <span class="update-spinner"></span>
-          {:else}
-            {$t('settings.update_button')}
-          {/if}
-        </button>
-      </div>
-    {/if}
-
     <div class="settings-mac-body">
       <aside class="settings-mac-sidebar">
         <div class="settings-search-row">

@@ -2,7 +2,6 @@
   import { page } from "$app/state";
   import { t } from "$lib/i18n";
   import NavIcon from "$components/shell/NavIcon.svelte";
-  import { getUpdateInfo } from "$lib/stores/update-store.svelte";
   import type { NavItem } from "$lib/nav-config";
   import { isMac } from "$lib/platform";
 
@@ -26,7 +25,6 @@
     onToggleCollapsed,
   }: Props = $props();
 
-  let updateInfo = $derived(getUpdateInfo());
   const shortcutLabel = isMac() ? "⌃⌘S" : "Ctrl+Shift+S";
 
   const PLUGINS_KEY = "libreget.sidebar.plugins_expanded";
@@ -101,8 +99,6 @@
     <span class="mac-nav-label">{title}</span>
     {#if item.badge === "downloads" && badgeCount > 0}
       <span class="mac-nav-badge live">{badgeLabel}</span>
-    {:else if item.href === "/settings" && updateInfo.available}
-      <span class="mac-nav-badge live update-badge">UPDATE</span>
     {/if}
   </a>
 {/snippet}
