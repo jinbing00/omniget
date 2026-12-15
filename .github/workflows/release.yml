@@ -5,6 +5,9 @@ on:
     tags:
       - 'v*.*.*'
 
+permissions:/n  contents: write
+  actions: write
+
 jobs:
   publish-tauri:
     permissions:
