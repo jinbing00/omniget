@@ -3,7 +3,7 @@ name: Trigger no-updater release retry
 on:
   push:
     branches:
-      - build-0.16.6-no-updater
+      - upstream-synced-no-updater
     paths:
       - '.trigger-release2'
 
@@ -18,7 +18,7 @@ jobs:
       - name: Checkout build branch
         uses: actions/checkout@v4
         with:
-          ref: build-0.16.6-no-updater
+          ref: upstream-synced-no-updater
           fetch-depth: 0
 
       - name: Configure git
