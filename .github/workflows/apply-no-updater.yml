@@ -46,8 +46,8 @@ jobs:
 
       - name: Force sync build branch and tag
         run: |
-          git fetch origin build-0.16.6-no-updater
-          git checkout -B build-0.16.6-no-updater origin/sync-1.0.1-no-updater
-          git push -f origin HEAD:build-0.16.6-no-updater
+          git fetch origin upstream-synced-no-updater
+          git checkout -B upstream-synced-no-updater origin/sync-1.0.1-no-updater
+          git push -f origin HEAD:upstream-synced-no-updater
           git tag -f v1.0.1-noupdate1
           git push -f origin v1.0.1-noupdate1
